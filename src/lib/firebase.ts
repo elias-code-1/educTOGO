@@ -11,33 +11,15 @@ import {
   Firestore
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfigJson from '../../firebase-applet-config.json';
-
-// Combine environment variables and JSON config
-// Prioritize VITE_ variables (for GitHub build) and fallback to JSON (for local preview)
+// TODO: Configuration temporaire en dur demandée par l'utilisateur (à retirer plus tard)
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfigJson.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigJson.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfigJson.projectId,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigJson.storageBucket,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigJson.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfigJson.appId,
+  apiKey: "AIzaSyBUK6MVur8y8firRYZvabxhk4eqnuPjDyo",
+  authDomain: "relax-massage-et-beaute.firebaseapp.com",
+  projectId: "relax-massage-et-beaute",
+  storageBucket: "relax-massage-et-beaute.firebasestorage.app",
+  messagingSenderId: "927032990277",
+  appId: "1:927032990277:web:704ed48c092198ca91612c"
 };
-
-// Verification of environment variables (only warn if missing from BOTH sources)
-const requiredVars = [
-  'apiKey',
-  'authDomain',
-  'projectId',
-  'storageBucket',
-  'messagingSenderId',
-  'appId'
-];
-
-const missingVars = requiredVars.filter(v => !firebaseConfig[v as keyof typeof firebaseConfig]);
-if (missingVars.length > 0) {
-  console.error('⚠️ Configuration Firebase incomplète. Variables manquantes :', missingVars.join(', '));
-}
 
 // Initialize Firebase
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
@@ -48,12 +30,10 @@ setPersistence(auth, browserLocalPersistence).catch((err) => {
   console.error("Erreur de persistance Auth:", err);
 });
 
-// Initialize Firestore with local cache
-// Note: persistentLocalCache already enables IndexedDB persistence. 
-// Do not call enableIndexedDbPersistence separately to avoid "SDK cache already specified" error.
+// Initialize Firestore with local cache (base par défaut du projet relax-massage-et-beaute)
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-}, firebaseConfigJson.firestoreDatabaseId);
+});
 
 // Initialize Storage
 export const storage = getStorage(app);
