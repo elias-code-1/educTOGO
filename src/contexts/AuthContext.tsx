@@ -7,10 +7,11 @@ import {
   GoogleAuthProvider, 
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   AuthError
 } from 'firebase/auth';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { CURRICULUM } from '../data/curriculum';
 import { Capacitor } from '@capacitor/core';
@@ -19,32 +20,66 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   error: string | null;
+  clearError: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
   signUpWithEmail: (email: string, pass: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   logOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const getErrorMessage = (error: AuthError): string => {
-  switch (error.code) {
-    case 'auth/user-not-found':
-      return "Utilisateur introuvable.";
+export const getAuthErrorMessage = (error: unknown): string => {
+  if (!error) return "Une erreur inconnue est survenue.";
+
+  const authError = error as Partial<AuthError> & { message?: string };
+  const code = authError.code || '';
+  const message = authError.message || (typeof error === 'string' ? error : '');
+
+  switch (code) {
+    case 'auth/invalid-credential':
     case 'auth/wrong-password':
-      return "Mot de passe incorrect.";
+      return "Email ou mot de passe incorrect. Vérifiez vos identifiants.";
+    case 'auth/user-not-found':
+      return "Aucun compte n'est associé à cette adresse email.";
     case 'auth/email-already-in-use':
-      return "Cet email est déjà utilisé.";
-    case 'auth/network-request-failed':
-      return "Erreur réseau, vérifiez votre connexion.";
+      return "Cette adresse email est déjà utilisée. Essayez de vous connecter.";
     case 'auth/invalid-email':
       return "Format d'email invalide.";
     case 'auth/weak-password':
-      return "Le mot de passe est trop court.";
+      return "Le mot de passe est trop court (6 caractères minimum).";
+    case 'auth/missing-password':
+      return "Veuillez saisir votre mot de passe.";
+    case 'auth/missing-email':
+      return "Veuillez saisir votre adresse email.";
+    case 'auth/user-disabled':
+      return "Ce compte a été désactivé. Contactez l'administrateur.";
+    case 'auth/too-many-requests':
+      return "Trop de tentatives échouées. Patientez quelques minutes avant de réessayer.";
+    case 'auth/operation-not-allowed':
+      return "Cette méthode de connexion n'est pas activée.";
     case 'auth/popup-closed-by-user':
-      return "La fenêtre de connexion a été fermée.";
+      return "La fenêtre de connexion Google a été fermée avant la fin.";
+    case 'auth/popup-blocked':
+      return "La fenêtre de connexion Google a été bloquée par votre navigateur. Autorisez les popups.";
+    case 'auth/cancelled-popup-request':
+      return "Une autre fenêtre de connexion est déjà ouverte.";
+    case 'auth/unauthorized-domain':
+      return "Ce domaine n'est pas autorisé dans la configuration Firebase.";
+    case 'auth/account-exists-with-different-credential':
+      return "Un compte existe déjà avec cet email via une autre méthode de connexion.";
+    case 'auth/network-request-failed':
+      return "Erreur réseau. Vérifiez votre connexion Internet et réessayez.";
+    case 'auth/requires-recent-login':
+      return "Veuillez vous reconnecter pour effectuer cette action.";
+    case 'auth/internal-error':
+      return "Une erreur interne est survenue. Réessayez dans un instant.";
     default:
-      return `Une erreur est survenue : ${error.message}`;
+      if (message.toLowerCase().includes('offline') || message.toLowerCase().includes('network')) {
+        return "Erreur réseau. Vérifiez votre connexion Internet et réessayez.";
+      }
+      return message || "Une erreur est survenue lors de l'authentification.";
   }
 };
 
@@ -153,6 +188,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const clearError = () => setError(null);
+
   const signInWithGoogle = async () => {
     setError(null);
     try {
@@ -163,7 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await signInWithPopup(auth, provider);
       }
     } catch (err) {
-      setError(getErrorMessage(err as AuthError));
+      setError(getAuthErrorMessage(err));
       throw err;
     }
   };
@@ -171,9 +208,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithEmail = async (email: string, pass: string) => {
     setError(null);
     try {
-      await signInWithEmailAndPassword(auth, email, pass);
+      await signInWithEmailAndPassword(auth, email.trim(), pass);
     } catch (err) {
-      setError(getErrorMessage(err as AuthError));
+      setError(getAuthErrorMessage(err));
       throw err;
     }
   };
@@ -181,9 +218,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signUpWithEmail = async (email: string, pass: string) => {
     setError(null);
     try {
-      await createUserWithEmailAndPassword(auth, email, pass);
+      await createUserWithEmailAndPassword(auth, email.trim(), pass);
     } catch (err) {
-      setError(getErrorMessage(err as AuthError));
+      setError(getAuthErrorMessage(err));
+      throw err;
+    }
+  };
+
+  const sendPasswordReset = async (email: string) => {
+    setError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err) {
+      setError(getAuthErrorMessage(err));
       throw err;
     }
   };
@@ -197,9 +244,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ 
-      user, loading, error,
-      signInWithGoogle, signInWithEmail, signUpWithEmail, logOut 
+    <AuthContext.Provider value={{
+      user, loading, error, clearError,
+      signInWithGoogle, signInWithEmail, signUpWithEmail, sendPasswordReset, logOut
     }}>
       {children}
     </AuthContext.Provider>
